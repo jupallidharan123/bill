@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bank Challan Filling Machine — Smart Kiosk</title>
+  <link rel="stylesheet" href="assets/css/styles.css" />
+</head>
+<body>
+  <!-- Kiosk Top Header -->
+  <header class="kiosk-header no-print">
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">
+        <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
+          <path d="M18 4L4 12v3h28v-3L18 4z" fill="currentColor" />
+          <rect x="7" y="17" width="4" height="11" rx="1" fill="currentColor" />
+          <rect x="16" y="17" width="4" height="11" rx="1" fill="currentColor" />
+          <rect x="25" y="17" width="4" height="11" rx="1" fill="currentColor" />
+          <rect x="4" y="30" width="28" height="3" rx="1" fill="currentColor" />
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1 id="hdrBankName">Smart Bank Challan Kiosk</h1>
+        <p id="hdrBranchInfo">Self-Service Passbook &amp; Thermal Challan Terminal</p>
+      </div>
+    </div>
+
+    <nav class="header-nav" aria-label="Main views">
+      <button class="nav-tab active" data-view="kiosk" type="button">
+        <span data-i18n="navKiosk">Kiosk</span>
+      </button>
+      <button class="nav-tab" data-view="accounts" type="button">
+        <span data-i18n="navAccounts">Accounts &amp; Barcodes</span>
+      </button>
+      <button class="nav-tab" data-view="history" type="button">
+        <span data-i18n="navHistory">History</span>
+        <span class="badge" id="historyCountBadge">0</span>
+      </button>
+    </nav>
+
+    <div class="header-controls">
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" class="lang-btn active" data-lang="en">EN</button>
+        <button type="button" class="lang-btn" data-lang="ta">தமிழ்</button>
+      </div>
+      <button type="button" class="icon-btn" id="voiceToggleBtn" title="Toggle Voice Guidance" aria-pressed="true">
+        <span id="voiceIcon" aria-hidden="true">🔊</span>
+        <span class="btn-label" data-i18n="voiceOn">Voice On</span>
+      </button>
+      <button type="button" class="icon-btn" id="repeatVoiceBtn" title="Repeat Current Instruction">
+        <span aria-hidden="true">↻</span>
+        <span class="btn-label" data-i18n="repeat">Repeat</span>
+      </button>
+      <div class="clock-pill" id="liveClock">--:--:--</div>
+    </div>
+  </header>
+
+  <!-- Live Voice Guidance Subtitle Banner -->
+  <div class="voice-banner no-print" id="voiceBanner" role="status" aria-live="polite">
+    <div class="voice-wave" id="voiceWave" aria-hidden="true">
+      <span></span><span></span><span></span><span></span>
+    </div>
+    <div class="voice-text-wrap">
+      <span class="voice-tag" id="voiceLangTag">VOICE GUIDE</span>
+      <span class="voice-message" id="voiceMessage">Welcome! Please scan your passbook barcode to begin.</span>
+    </div>
+    <div class="voice-status-note" id="voiceEngineStatus"></div>
+  </div>
+
+  <!-- Main Workspace -->
+  <main class="app-main no-print">
+    <!-- ==================== VIEW 1: KIOSK FLOW ==================== -->
+    <section id="view-kiosk" class="view-section active">
+      <!-- Progress Stepper -->
+      <ol class="stepper" id="stepper" aria-label="Challan progress">
+        <li class="step-item active" data-step="1">
+          <span class="step-num">1</span>
+          <span class="step-label" data-i18n="step1">Scan Passbook</span>
+        </li>
+        <li class="step-item" data-step="2">
+          <span class="step-num">2</span>
+          <span class="step-label" data-i18n="step2">Type &amp; Amount</span>
+        </li>
+        <li class="step-item" data-step="3">
+          <span class="step-num">3</span>
+          <span class="step-label" data-i18n="step3">Review &amp; Print</span>
+        </li>
+      </ol>
+
+      <div class="kiosk-grid">
+        <!-- LEFT COLUMN: Interactive Step Panels -->
+        <div class="kiosk-left">
+          <!-- STEP 1: Barcode Scan -->
+          <div class="panel step-panel active" id="stepPanel1">
+            <div class="panel-header">
+              <div>
+                <h2 data-i18n="scanTitle">Scan Passbook Barcode</h2>
+                <p class="panel-sub" data-i18n="scanSubtitle">Use a USB barcode scanner, webcam, or enter the passbook barcode ID manually.</p>
+              </div>
+              <span class="scanner-ready-pill">
+                <span class="dot-pulse"></span>
+                <span data-i18n="scannerReady">USB Scanner Ready</span>
+              </span>
+            </div>
+
+            <div class="scan-methods">
+              <!-- Manual / USB Wedge Barcode Input -->
+              <form class="barcode-form" id="barcodeForm" autocomplete="off">
+                <label for="barcodeInput" class="sr-only">Passbook Barcode ID</label>
+                <div class="barcode-input-wrap">
+                  <span class="barcode-icon" aria-hidden="true">▌║▌</span>
+                  <input
+                    type="text"
+                    id="barcodeInput"
+                    placeholder="e.g. PB100201 or focus here &amp; scan passbook..."
+                    inputmode="text"
+                    spellcheck="false"
+                  />
+                  <button type="submit" class="btn btn-primary" id="fetchAccountBtn" data-i18n="fetchBtn">
+                    Fetch Account
+                  </button>
+                </div>
+              </form>
+
+              <div class="scan-alert error hidden" id="scanError"></div>
+
+              <!-- Loading Fetch Simulation -->
+              <div class="fetch-loader hidden" id="fetchLoader">
+                <div class="spinner"></div>
+                <span data-i18n="fetchingAccount">Fetching account details from bank database...</span>
+              </div>
+
+              <!-- Camera Scanner Area -->
+              <div class="camera-box">
+                <div class="camera-toolbar">
+                  <span data-i18n="cameraTitle">Camera Barcode Scanner</span>
+                  <div class="camera-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" id="startCameraBtn" data-i18n="startCam">Start Camera</button>
+                    <button type="button" class="btn btn-ghost btn-sm hidden" id="stopCameraBtn" data-i18n="stopCam">Stop</button>
+                  </div>
+                </div>
+                <div class="camera-stage hidden" id="cameraStage">
+                  <video id="cameraVideo" autoplay playsinline muted></video>
+                  <div class="scan-reticle" aria-hidden="true">
+                    <div class="scan-line"></div>
+                  </div>
+                  <p class="camera-hint" id="cameraHint" data-i18n="cameraHint">Hold passbook barcode steady inside the frame</p>
+                </div>
+                <p class="camera-note" id="cameraNote"></p>
+              </div>
+            </div>
+
+            <!-- Sample Passbooks for Quick Demo Scan -->
+            <div class="sample-passbooks">
+              <div class="section-mini-header">
+                <h3 data-i18n="demoPassbooks">Quick Test Passbooks (Click to Simulate Scan)</h3>
+                <button type="button" class="link-btn" id="gotoAccountsBtn" data-i18n="manageAccounts">+ Add / Edit Accounts</button>
+              </div>
+              <div class="passbook-cards" id="quickPassbookList"></div>
+            </div>
+          </div>
+
+          <!-- STEP 2: Account Summary + Deposit/Withdrawal + Amount & Denominations -->
+          <div class="panel step-panel" id="stepPanel2">
+            <!-- Fetched Account Card -->
+            <div class="account-banner" id="accountBanner">
+              <div class="acct-avatar" id="acctAvatar">AK</div>
+              <div class="acct-main">
+                <div class="acct-top-row">
+                  <h2 id="acctHolderName">Account Holder</h2>
+                  <span class="acct-type-badge" id="acctTypeBadge">Savings</span>
+                </div>
+                <div class="acct-meta">
+                  <span>A/C: <strong id="acctNumberDisplay">—</strong></span>
+                  <span>IFSC: <strong id="acctIfscDisplay">—</strong></span>
+                  <span id="acctBranchDisplay">—</span>
+                </div>
+              </div>
+              <div class="acct-balance-box">
+                <span class="bal-label" data-i18n="availBalance">Available Balance</span>
+                <strong class="bal-value" id="acctBalanceDisplay">₹0.00</strong>
+                <button type="button" class="link-btn small" id="changeAccountBtn" data-i18n="changeAccount">Change Passbook</button>
+              </div>
+            </div>
+
+            <!-- Transaction Type Big Touch Buttons -->
+            <div class="txn-type-section">
+              <h3 class="field-heading" data-i18n="selectTxnType">1. Select Transaction Type</h3>
+              <div class="txn-type-grid">
+                <button type="button" class="txn-card deposit" id="btnSelectDeposit" data-txn="DEPOSIT">
+                  <div class="txn-icon">↓</div>
+                  <div class="txn-copy">
+                    <span class="txn-en" data-i18n="depositTitle">Deposit</span>
+                    <span class="txn-sub" data-i18n="depositSub">Pay cash into account (வைப்பு)</span>
+                  </div>
+                  <span class="txn-check" aria-hidden="true">✓</span>
+                </button>
+
+                <button type="button" class="txn-card withdrawal" id="btnSelectWithdrawal" data-txn="WITHDRAWAL">
+                  <div class="txn-icon">↑</div>
+                  <div class="txn-copy">
+                    <span class="txn-en" data-i18n="withdrawalTitle">Withdrawal</span>
+                    <span class="txn-sub" data-i18n="withdrawalSub">Withdraw cash from account (பணம் எடுத்தல்)</span>
+                  </div>
+                  <span class="txn-check" aria-hidden="true">✓</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Amount Entry + Keypad + Denominations -->
+            <div class="amount-section">
+              <div class="amount-header-row">
+                <h3 class="field-heading" data-i18n="enterAmount">2. Enter Amount (₹)</h3>
+                <div class="quick-amounts">
+                  <button type="button" class="chip" data-quick="500">₹500</button>
+                  <button type="button" class="chip" data-quick="1000">₹1,000</button>
+                  <button type="button" class="chip" data-quick="2000">₹2,000</button>
+                  <button type="button" class="chip" data-quick="5000">₹5,000</button>
+                  <button type="button" class="chip" data-quick="10000">₹10,000</button>
+                </div>
+              </div>
+
+              <div class="amount-input-grid">
+                <div class="amount-left-col">
+                  <div class="amount-display-box">
+                    <span class="currency-symbol">₹</span>
+                    <input
+                      type="number"
+                      id="amountInput"
+                      min="1"
+                      step="1"
+                      placeholder="0"
+                      inputmode="numeric"
+                    />
+                  </div>
+                  <div class="amount-words-box" id="amountWordsLive">Zero Rupees</div>
+
+                  <div class="extra-fields">
+                    <div class="form-field">
+                      <label for="depositorPhoneInput" data-i18n="contactLabel">Mobile / Contact (Optional)</label>
+                      <input type="tel" id="depositorPhoneInput" maxlength="10" placeholder="10-digit mobile number" />
+                    </div>
+                    <div class="form-field">
+                      <label for="remarksInput" data-i18n="remarksLabel">Remarks / Purpose (Optional)</label>
+                      <input type="text" id="remarksInput" maxlength="40" placeholder="e.g. Self, Rent, Fee" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Touch Numeric Keypad -->
+                <div class="keypad" aria-label="Touch numeric keypad">
+                  <button type="button" class="key-btn" data-key="1">1</button>
+                  <button type="button" class="key-btn" data-key="2">2</button>
+                  <button type="button" class="key-btn" data-key="3">3</button>
+                  <button type="button" class="key-btn" data-key="4">4</button>
+                  <button type="button" class="key-btn" data-key="5">5</button>
+                  <button type="button" class="key-btn" data-key="6">6</button>
+                  <button type="button" class="key-btn" data-key="7">7</button>
+                  <button type="button" class="key-btn" data-key="8">8</button>
+                  <button type="button" class="key-btn" data-key="9">9</button>
+                  <button type="button" class="key-btn key-clear" data-key="C">CLR</button>
+                  <button type="button" class="key-btn" data-key="0">0</button>
+                  <button type="button" class="key-btn key-back" data-key="BACK">⌫</button>
+                </div>
+              </div>
+
+              <!-- Denomination Breakdown Accordion/Panel -->
+              <div class="denom-box">
+                <div class="denom-header">
+                  <div>
+                    <h4 data-i18n="denomTitle">Cash Denomination Breakdown</h4>
+                    <span class="denom-sub" data-i18n="denomSub">Optional: count notes to auto-fill total amount</span>
+                  </div>
+                  <div class="denom-actions">
+                    <button type="button" class="btn btn-ghost btn-sm" id="autoSplitDenomBtn" data-i18n="autoFillNotes">Auto-split Notes</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="clearDenomBtn" data-i18n="clearNotes">Clear</button>
+                  </div>
+                </div>
+                <div class="denom-grid" id="denomGrid"></div>
+                <div class="denom-total-bar">
+                  <span data-i18n="denomTotal">Denomination Total:</span>
+                  <strong id="denomTotalVal">₹0</strong>
+                </div>
+              </div>
+
+              <div class="scan-alert error hidden" id="amountError"></div>
+            </div>
+
+            <div class="step-footer-actions">
+              <button type="button" class="btn btn-secondary" id="backToStep1Btn" data-i18n="backBtn">← Back</button>
+              <button type="button" class="btn btn-primary btn-lg" id="proceedToReviewBtn" data-i18n="proceedReviewBtn">
+                Review Auto-Filled Challan →
+              </button>
+            </div>
+          </div>
+
+          <!-- STEP 3: Review & Thermal Print Actions -->
+          <div class="panel step-panel" id="stepPanel3">
+            <div class="panel-header">
+              <div>
+                <h2 data-i18n="reviewTitle">Challan Ready to Print</h2>
+                <p class="panel-sub" data-i18n="reviewSub">Verify the auto-filled bank challan on the right and print on your thermal printer.</p>
+              </div>
+              <span class="status-pill ready" id="challanStatusPill">READY</span>
+            </div>
+
+            <div class="summary-cards" id="reviewSummaryCards">
+              <div class="sum-card">
+                <span class="sum-lbl" data-i18n="lblChallanNo">Challan No.</span>
+                <strong id="revChallanNo">—</strong>
+              </div>
+              <div class="sum-card">
+                <span class="sum-lbl" data-i18n="lblTxnType">Transaction</span>
+                <strong id="revTxnType">—</strong>
+              </div>
+              <div class="sum-card">
+                <span class="sum-lbl" data-i18n="lblAmount">Amount</span>
+                <strong id="revAmount">₹0</strong>
+              </div>
+              <div class="sum-card">
+                <span class="sum-lbl" data-i18n="lblProjectedBal">Updated Balance</span>
+                <strong id="revNewBalance">₹0</strong>
+              </div>
+            </div>
+
+            <!-- Printer Settings -->
+            <div class="printer-options-card">
+              <h3 data-i18n="printerSettings">Thermal Printer Settings</h3>
+              <div class="printer-controls-grid">
+                <div class="opt-group">
+                  <span class="opt-label" data-i18n="paperSize">Paper Format</span>
+                  <div class="segmented" id="printModeSegment">
+                    <button type="button" class="seg-btn active" data-mode="thermal80">Thermal 80mm</button>
+                    <button type="button" class="seg-btn" data-mode="thermal58">Thermal 58mm</button>
+                    <button type="button" class="seg-btn" data-mode="challan">Bank Slip (A4)</button>
+                  </div>
+                </div>
+                <div class="opt-group">
+                  <span class="opt-label" data-i18n="privacyOption">A/C Number on Receipt</span>
+                  <div class="segmented" id="maskToggleSegment">
+                    <button type="button" class="seg-btn active" data-mask="full">Full A/C</button>
+                    <button type="button" class="seg-btn" data-mask="masked">Masked</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Primary Print Buttons -->
+            <div class="print-cta-stack">
+              <button type="button" class="btn btn-print btn-lg" id="printChallanBtn">
+                <span aria-hidden="true">🖨️</span>
+                <span data-i18n="printThermalBtn">Confirm &amp; Print Thermal Challan</span>
+              </button>
+
+              <div class="secondary-print-row">
+                <button type="button" class="btn btn-secondary" id="webSerialPrintBtn" title="Send raw ESC/POS bytes directly over USB Serial in Chrome/Edge">
+                  ⚡ <span data-i18n="directEscPos">Direct USB Thermal (Web Serial)</span>
+                </button>
+                <button type="button" class="btn btn-secondary" id="downloadEscPosBtn">
+                  ⬇ <span data-i18n="downloadBin">Download ESC/POS (.bin)</span>
+                </button>
+              </div>
+              <p class="printer-feedback hidden" id="printerFeedback"></p>
+            </div>
+
+            <!-- Post-print completion banner -->
+            <div class="completion-card hidden" id="completionCard">
+              <div class="comp-icon">✓</div>
+              <div>
+                <h3 data-i18n="completeTitle">Challan Printed &amp; Saved!</h3>
+                <p id="completionDesc">Transaction logged and account balance updated.</p>
+              </div>
+              <button type="button" class="btn btn-primary" id="newTxnBtn" data-i18n="newTxnBtn">New Transaction</button>
+            </div>
+
+            <div class="step-footer-actions">
+              <button type="button" class="btn btn-secondary" id="backToStep2Btn" data-i18n="editDetailsBtn">← Edit Amount / Type</button>
+              <button type="button" class="btn btn-ghost" id="resetKioskBtn" data-i18n="startOverBtn">Start Over</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN: Live Auto-Filled Challan / Thermal Preview -->
+        <aside class="kiosk-right">
+          <div class="preview-shell">
+            <div class="preview-header">
+              <div>
+                <h3 data-i18n="livePreviewTitle">Live Auto-Filled Preview</h3>
+                <span class="preview-sub" id="previewStatusLabel">Updates automatically as you scan &amp; type</span>
+              </div>
+              <div class="segmented small" id="previewTabSegment">
+                <button type="button" class="seg-btn active" data-preview="thermal">Thermal</button>
+                <button type="button" class="seg-btn" data-preview="slip">Bank Challan</button>
+              </div>
+            </div>
+
+            <div class="preview-viewport">
+              <!-- Printer Slot Animation wrapper -->
+              <div class="thermal-slot-wrapper" id="thermalSlotWrapper">
+                <div class="printer-slot-bar" aria-hidden="true">
+                  <div class="slot-opening"></div>
+                </div>
+                <div id="thermalPreviewMount" class="receipt-mount size-80"></div>
+              </div>
+
+              <!-- Full Bank Pay-in / Withdrawal Slip Preview -->
+              <div id="slipPreviewMount" class="slip-mount hidden"></div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: ACCOUNTS & TEST BARCODES ==================== -->
+    <section id="view-accounts" class="view-section">
+      <div class="section-toolbar">
+        <div>
+          <h2 data-i18n="accountsHeading">Mock Accounts &amp; Passbook Barcodes</h2>
+          <p class="panel-sub" data-i18n="accountsSub">Add, edit, or print scannable Code 128 passbook barcodes for testing your scanner.</p>
+        </div>
+        <div class="toolbar-actions">
+          <button type="button" class="btn btn-secondary" id="resetDemoDataBtn" data-i18n="resetDemo">Reset Sample Data</button>
+          <button type="button" class="btn btn-primary" id="openAddAccountBtn" data-i18n="addAccountBtn">+ Add Account</button>
+        </div>
+      </div>
+
+      <!-- Add / Edit Account Form -->
+      <div class="panel hidden" id="accountEditorPanel">
+        <h3 id="accountEditorTitle">Add New Mock Account</h3>
+        <form id="accountForm" class="account-form-grid">
+          <input type="hidden" id="editAccountId" />
+          <div class="form-field">
+            <label for="fBarcode">Passbook Barcode ID *</label>
+            <input type="text" id="fBarcode" required placeholder="e.g. PB100205" />
+          </div>
+          <div class="form-field">
+            <label for="fHolder">Account Holder Name *</label>
+            <input type="text" id="fHolder" required placeholder="e.g. Kavitha Raman" />
+          </div>
+          <div class="form-field">
+            <label for="fAccNum">Account Number *</label>
+            <input type="text" id="fAccNum" required placeholder="e.g. 604512340099" />
+          </div>
+          <div class="form-field">
+            <label for="fIfsc">IFSC Code *</label>
+            <input type="text" id="fIfsc" required placeholder="e.g. SBIN0001234" />
+          </div>
+          <div class="form-field">
+            <label for="fBranch">Branch Name *</label>
+            <input type="text" id="fBranch" required placeholder="e.g. Anna Nagar, Chennai" />
+          </div>
+          <div class="form-field">
+            <label for="fType">Account Type *</label>
+            <select id="fType">
+              <option value="Savings">Savings</option>
+              <option value="Current">Current</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="fBalance">Opening Balance (₹) *</label>
+            <input type="number" id="fBalance" required min="0" step="0.01" placeholder="25000" />
+          </div>
+          <div class="form-field">
+            <label for="fPhone">Mobile Number</label>
+            <input type="tel" id="fPhone" maxlength="10" placeholder="9876543210" />
+          </div>
+          <div class="form-actions-span">
+            <button type="button" class="btn btn-secondary" id="cancelAccountFormBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Account</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="accounts-grid" id="accountsGrid"></div>
+    </section>
+
+    <!-- ==================== VIEW 3: TRANSACTION HISTORY ==================== -->
+    <section id="view-history" class="view-section">
+      <div class="section-toolbar">
+        <div>
+          <h2 data-i18n="historyHeading">Printed Challan History</h2>
+          <p class="panel-sub" data-i18n="historySub">Review, reprint, or export past deposit and withdrawal challans.</p>
+        </div>
+        <div class="toolbar-actions">
+          <button type="button" class="btn btn-secondary" id="exportHistoryCsvBtn">Export CSV</button>
+          <button type="button" class="btn btn-danger-outline" id="clearHistoryBtn">Clear History</button>
+        </div>
+      </div>
+
+      <div class="panel table-panel">
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Challan No.</th>
+                <th>Date &amp; Time</th>
+                <th>Type</th>
+                <th>Account Holder</th>
+                <th>A/C No.</th>
+                <th class="num">Amount</th>
+                <th class="num">New Balance</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody"></tbody>
+          </table>
+        </div>
+        <div class="empty-state hidden" id="historyEmptyState">
+          <p>No challans printed yet. Scan a passbook on the Kiosk tab to create your first challan.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Dedicated Print Target (only visible during window.print()) -->
+  <div id="printRoot" class="print-only" aria-hidden="true"></div>
+
+  <!-- Scripts (Classic order for zero-server file:// compatibility) -->
+  <script src="assets/js/barcode.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/voice.js"></script>
+  <script src="assets/js/escpos.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>
